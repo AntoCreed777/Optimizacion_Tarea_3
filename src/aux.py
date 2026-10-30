@@ -2,9 +2,10 @@ import json
 from pathlib import Path
 from typing import Any
 from .constants import DIR_RESULTADOS
+from .schemas import DatosModeloDict
 
 
-def cargar_instancia(ruta: Path) -> dict:
+def cargar_instancia(ruta: Path) -> DatosModeloDict:
 
     with open(ruta, 'r') as archivo:
         instancia = json.load(archivo)
