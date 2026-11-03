@@ -145,7 +145,7 @@ def resolver_modelo(model: gp.Model | CModel, optimizer: Optimizer) -> Metricas:
 
 
 def ejecutar_comparacion(
-    rutas_instancias: list[Path],
+    ruta_instancia: Path,
 ) -> list[dict[str, Any]]:
     """Ejecuta relajación y modelo entero en ambos solvers por instancia.
 
@@ -153,47 +153,47 @@ def ejecutar_comparacion(
     estado de un solver afecte la corrida del otro.
     """
     resultados: list[dict[str, Any]] = []
-    for ruta in rutas_instancias:
-        instancia = cargar_instancia(ruta)
-        for optimizer in (Optimizer.GUROBI, Optimizer.CPLEX):
-            nombre = str(instancia["nombre"])
-            modelo: gp.Model | CModel | None = None
-            modelo_relajado: gp.Model | CModel | None = None
+    instancia = cargar_instancia(ruta_instancia)
 
-            try:
-                modelo = construir_modelo(instancia, optimizer)
-                modelo_relajado, relajacion_resultado = relajacion(
-                    modelo, optimizer
-                )
-                resultados.append({
-                    "instancia": nombre,
-                    "tipo_modelo": "relajacion_continua",
-                    **relajacion_resultado,
-                })
-            except _EXCEPCIONES_SOLVER as error:
-                resultados.append(
-                    _resultado_error(
-                        nombre, "relajacion_continua", optimizer, error
-                    )
-                )
-            finally:
-                _cerrar_modelo(modelo_relajado, optimizer)
-                _cerrar_modelo(modelo, optimizer)
+    for optimizer in (Optimizer.GUROBI, Optimizer.CPLEX):
+        nombre = str(instancia["nombre"])
+        modelo: gp.Model | CModel | None = None
+        modelo_relajado: gp.Model | CModel | None = None
 
-            modelo_entero: gp.Model | CModel | None = None
-            try:
-                modelo_entero = construir_modelo(instancia, optimizer)
-                entero_resultado = resolver_modelo(modelo_entero, optimizer)
-                resultados.append({
-                    "instancia": nombre,
-                    "tipo_modelo": "entero",
-                    **entero_resultado,
-                })
-            except _EXCEPCIONES_SOLVER as error:
-                resultados.append(
-                    _resultado_error(nombre, "entero", optimizer, error)
+        try:
+            modelo = construir_modelo(instancia, optimizer)
+            modelo_relajado, relajacion_resultado = relajacion(
+                modelo, optimizer
+            )
+            resultados.append({
+                "instancia": nombre,
+                "tipo_modelo": "relajacion_continua",
+                **relajacion_resultado,
+            })
+        except _EXCEPCIONES_SOLVER as error:
+            resultados.append(
+                _resultado_error(
+                    nombre, "relajacion_continua", optimizer, error
                 )
-            finally:
-                _cerrar_modelo(modelo_entero, optimizer)
+            )
+        finally:
+            _cerrar_modelo(modelo_relajado, optimizer)
+            _cerrar_modelo(modelo, optimizer)
+
+        modelo_entero: gp.Model | CModel | None = None
+        try:
+            modelo_entero = construir_modelo(instancia, optimizer)
+            entero_resultado = resolver_modelo(modelo_entero, optimizer)
+            resultados.append({
+                "instancia": nombre,
+                "tipo_modelo": "entero",
+                **entero_resultado,
+            })
+        except _EXCEPCIONES_SOLVER as error:
+            resultados.append(
+                _resultado_error(nombre, "entero", optimizer, error)
+            )
+        finally:
+            _cerrar_modelo(modelo_entero, optimizer)
 
     return resultados
