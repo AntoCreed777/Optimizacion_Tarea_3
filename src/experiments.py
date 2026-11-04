@@ -2,13 +2,14 @@ from pathlib import Path
 from typing import Any, TypedDict, cast
 
 import gurobipy as gp
+from gurobipy import GRB
 from cplex.exceptions.errors import CplexSolverError
 from docplex.mp.model import Model as CModel
 from docplex.mp.relax_linear import LinearRelaxer
 from docplex.mp.utils import DOcplexException
 
 from src.aux import cargar_instancia
-from src.constants import Optimizer
+from src.constants import Optimizer, DIR_LOGS
 from src.make_models import construir_modelo
 
 
@@ -100,10 +101,49 @@ def _resultado_error(
 def _cerrar_modelo(model: gp.Model | CModel | None, optimizer: Optimizer) -> None:
     if model is None:
         return
-    if optimizer is Optimizer.GUROBI:
-        cast(gp.Model, model).dispose()
-    else:
-        cast(CModel, model).end()
+    match optimizer:
+        case Optimizer.GUROBI:
+            cast(gp.Model, model).dispose()
+        case Optimizer.CPLEX:
+            cast(CModel, model).end()
+        case _:
+            raise ValueError(f"Optimizador no soportado: {optimizer!r}")
+
+
+def _ruta_log(prefix: str, nombre_modelo: str) -> Path:
+    DIR_LOGS.mkdir(parents=True, exist_ok=True)
+    base = DIR_LOGS / f"{prefix}_{nombre_modelo}.log"
+    ruta = base
+    indice = 2
+
+    while ruta.exists():
+        ruta = base.with_name(f"{base.stem}_{indice}{base.suffix}")
+        indice += 1
+
+    return ruta
+
+
+def _ejecutar_y_guardar_log(
+    model: gp.Model | CModel, optimizer: Optimizer, prefix: str
+) -> None:
+    match optimizer:
+        case Optimizer.GUROBI:
+            model = cast(gp.Model, model)
+
+            path_log = _ruta_log(f"{prefix}_gurobi", model.ModelName)
+            model.setParam(GRB.Param.LogToConsole, 0)
+            model.setParam(GRB.Param.LogFile, str(path_log))
+            model.optimize()
+
+        case Optimizer.CPLEX:
+            model = cast(CModel, model)
+
+            path_log = _ruta_log(f"{prefix}_cplex", model.name)
+            with path_log.open("w") as log_file:
+                model.solve(log_output=log_file)
+
+        case _:
+            raise ValueError(f"Optimizador no soportado: {optimizer!r}")
 
 
 def relajacion(
@@ -114,33 +154,19 @@ def relajacion(
         case Optimizer.GUROBI:
             model = cast(gp.Model, model)
             model_relaxed = model.relax()
-            model_relaxed.optimize()
-
         case Optimizer.CPLEX:
             model = cast(CModel, model)
             model_relaxed = LinearRelaxer.make_relaxed_model(model)
-            model_relaxed.solve()
-
         case _:
             raise ValueError(f"Optimizador no soportado: {optimizer!r}")
 
+    _ejecutar_y_guardar_log(model_relaxed, optimizer, "relajacion")
     return model_relaxed, _metricas(model_relaxed, optimizer, incluir_gap=False)
 
 
 def resolver_modelo(model: gp.Model | CModel, optimizer: Optimizer) -> Metricas:
     """Resuelve un modelo entero y devuelve las métricas comparables."""
-    match optimizer:
-        case Optimizer.GUROBI:
-            model = cast(gp.Model, model)
-            model.optimize()
-
-        case Optimizer.CPLEX:
-            model = cast(CModel, model)
-            model.solve()
-
-        case _:
-            raise ValueError(f"Optimizador no soportado: {optimizer!r}")
-
+    _ejecutar_y_guardar_log(model, optimizer, "resolver_modelo")
     return _metricas(model, optimizer, incluir_gap=True)
 
 
