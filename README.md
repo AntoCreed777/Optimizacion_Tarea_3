@@ -26,3 +26,11 @@ Ejecutar los experimentos:
 ```bash
 python3 -m src.main
 ```
+
+Medir el tiempo de resolución repitiendo el experimento N veces (por defecto el modelo entero; con `--relajacion`, su relajación lineal):
+
+```bash
+python3 -m src.benchmark --solver {gurobi,cplex} --instancia instancia_1 -n 10 [--relajacion]
+```
+
+Esto genera `resultados/<instancia>_<solver>[_lp]_<N>.csv` con las columnas `N`, `media_s`, `p25_s`, `p50_s`, `p75_s` y `desv_est_s` (desviación estándar muestral). Cada subscript _s denota tiempo en segundos.
